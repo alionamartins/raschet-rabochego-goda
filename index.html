@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Расчёт рабочего года</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1c1915;
+      --muted: #5c564c;
+      --line: #d9d1c3;
+      --paper: #f7f4ee;
+      --input: #fffdf6;
+      --result: #1f3d34;
+      --result-bg: #e7f0ea;
+      --warn: #7a3e12;
+      --warn-bg: #f8ecd9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 16px/1.45 "Segoe UI", sans-serif;
+    }
+    main {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+    h1 { font-size: 1.7rem; line-height: 1.2; margin: 0 0 8px; }
+    h2 { font-size: 1.05rem; margin: 0 0 8px; }
+    p { margin: 0 0 10px; }
+    .lede { color: var(--muted); max-width: 68ch; }
+    section {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px 16px 12px;
+      margin: 14px 0;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    label { display: block; font-size: 0.92rem; }
+    label span, .row-label {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--muted);
+    }
+    input, button {
+      font: inherit;
+      color: inherit;
+    }
+    input[type="text"], input[type="date"], input[type="number"] {
+      width: 100%;
+      background: var(--input);
+      border: 1px solid #c9bfae;
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    input:focus { outline: 2px solid #2f6f5e; border-color: #2f6f5e; }
+    .hint { color: var(--muted); font-size: 0.92rem; }
+    .rows { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+    .row {
+      display: grid;
+      grid-template-columns: 1.2fr 1.2fr 0.8fr auto;
+      gap: 8px;
+      align-items: end;
+    }
+    .absence-row {
+      display: grid;
+      grid-template-columns: 160px auto;
+      gap: 8px;
+      align-items: end;
+    }
+    button {
+      background: #fff;
+      border: 1px solid #c9bfae;
+      border-radius: 8px;
+      padding: 8px 12px;
+      cursor: pointer;
+    }
+    button:hover { background: #f3eee4; }
+    button.primary { background: var(--result); color: #fff; border-color: var(--result); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    #result {
+      background: var(--result-bg);
+      border-color: #b7d0c4;
+    }
+    #result h2 { color: var(--result); }
+    .dates {
+      font-size: 1.35rem;
+      font-weight: 650;
+      margin: 6px 0 8px;
+    }
+    .segments { margin: 8px 0 0; padding-left: 18px; }
+    .facts { margin: 8px 0 0; padding-left: 18px; }
+    .warn {
+      background: var(--warn-bg);
+      color: var(--warn);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-top: 8px;
+    }
+    details { margin-top: 8px; }
+    summary { cursor: pointer; color: var(--muted); }
+    @media (max-width: 720px) {
+      .grid, .row, .absence-row { grid-template-columns: 1fr; }
+    }
+    @media print {
+      body { background: #fff; }
+      section { break-inside: avoid; }
+      .actions, details { display: none; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Расчёт рабочего года</h1>
+  <p class="lede">Исчисление рабочего года для трудового отпуска, кроме отпуска за работу с вредными и (или) опасными условиями труда. Считает один случай по формулам листа «Расчет».</p>
+
+  <section>
+    <h2>Работник</h2>
+    <div class="grid">
+      <label>Фамилия <input id="surname" type="text" autocomplete="off"></label>
+      <label>Имя <input id="name" type="text" autocomplete="off"></label>
+      <label>Отчество <input id="patronymic" type="text" autocomplete="off"></label>
+      <label>Подразделение <input id="unit" type="text" autocomplete="off"></label>
+    </div>
+  </section>
+
+  <section>
+    <h2>Дата начала рабочего года</h2>
+    <label>Дата начала
+      <input id="start" type="date">
+    </label>
+    <p class="hint">Окончание без исключаемых периодов — день накануне той же даты через год. Если в этот промежуток попадает 29 февраля, в году 366 дней.</p>
+  </section>
+
+  <section id="unpaid-section">
+    <h2>I. Отпуск без сохранения заработной платы</h2>
+    <p class="hint">Даты включаются в число дней. Число можно заменить вручную. Сумма дней сдвигает окончание рабочего года только в части, превышающей 14 календарных дней. Отпуск без сохранения по инициативе нанимателя сюда не вносится.</p>
+    <div class="rows" id="unpaid-rows"></div>
+    <div class="actions">
+      <button type="button" id="add-unpaid">Добавить строку</button>
+    </div>
+  </section>
+
+  <section id="care-section">
+    <h2>II. Отпуск по уходу за ребёнком до трёх лет и иные периоды, не входящие в рабочий год</h2>
+    <p class="hint">Заполняйте с первой строки. Начало периода должно попадать на текущий рабочий год. Если отпуск начался в прошлом рабочем году, укажите только часть с даты начала текущего.</p>
+    <div class="rows" id="care-rows"></div>
+    <div class="actions">
+      <button type="button" id="add-care">Добавить строку</button>
+    </div>
+  </section>
+
+  <section id="absence-section">
+    <h2>III. Прогулы, дней</h2>
+    <p class="hint">Дни, начало которых приходится на этот рабочий год. Они прибавляются к дате окончания.</p>
+    <div class="rows" id="absence-rows"></div>
+    <div class="actions">
+      <button type="button" id="add-absence">Добавить строку</button>
+    </div>
+  </section>
+
+  <section id="result" aria-live="polite">
+    <h2>Рабочий год</h2>
+    <div id="result-body"></div>
+  </section>
+
+  <div class="actions">
+    <button type="button" id="clear" class="primary">Очистить данные</button>
+  </div>
+
+  <details>
+    <summary>Как заполнять, если период на стыке двух рабочих лет</summary>
+    <p class="hint">Каждый рабочий год сдвигается отдельно. Пример из примечания к листу: рабочий год с 10.06.2022, отпуск по уходу с 28.04.2023 по 22.06.2025 — окончание 04.08.2025. Дальше отпуск без сохранения с 04.08.2025 по 02.09.2025 и новый отпуск по уходу считаются уже от нового начала, 05.08.2025, а не приписываются к первому году.</p>
+  </details>
+</main>
+<script>
+(function () {
+  var DAY = 86400000;
+  var MAX_ROWS = 12;
+
+  function utc(y, m, d) { return Date.UTC(y, m - 1, d); }
+  function parts(ms) {
+    var dt = new Date(ms);
+    return { y: dt.getUTCFullYear(), m: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
+  }
+  function parseISO(s) {
+    if (!s) return null;
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return null;
+    var y = +m[1], mo = +m[2], d = +m[3];
+    var ms = utc(y, mo, d);
+    var p = parts(ms);
+    if (p.y !== y || p.m !== mo || p.d !== d) return null;
+    return ms;
+  }
+  function formatRu(ms) {
+    if (ms == null || !isFinite(ms)) return "";
+    var p = parts(ms);
+    function z(n) { return (n < 10 ? "0" : "") + n; }
+    return z(p.d) + "." + z(p.m) + "." + p.y;
+  }
+  function formatNum(n) {
+    if (!isFinite(n)) return "";
+    if (Math.abs(n - Math.round(n)) < 1e-9) return String(Math.round(n));
+    return String(Math.round(n * 100) / 100).replace(".", ",");
+  }
+  function diffDays(a, b) { return Math.round((b - a) / DAY); }
+  function addDays(ms, n) { return ms + n * DAY; }
+  function yearLength(start) {
+    var p = parts(start);
+    return Math.round((utc(p.y + 1, p.m, p.d) - start) / DAY);
+  }
+  function nominalEnd(start) {
+    var p = parts(start);
+    return utc(p.y + 1, p.m, p.d - 1);
+  }
+  function asNumber(value) {
+    if (value == null || value === "") return null;
+    var n = Number(String(value).replace(",", ".").replace(/\s/g, ""));
+    return isFinite(n) ? n : null;
+  }
+  function blankPeriod() { return { from: "", to: "", days: "", daysManual: false }; }
+
+  function periodDays(row) {
+    var manual = asNumber(row.days);
+    if (row.daysManual && manual != null) return manual;
+    var a = parseISO(row.from);
+    var b = parseISO(row.to);
+    if (a != null && b != null) return diffDays(a, b) + 1;
+    return manual == null ? 0 : manual;
+  }
+
+  function activePeriods(list) {
+    return list.filter(function (row) {
+      return row.from || row.to || (row.days !== "" && row.days != null);
+    }).map(function (row) {
+      return {
+        from: parseISO(row.from),
+        to: parseISO(row.to),
+        days: periodDays(row)
+      };
+    });
+  }
+
+  function calc(input) {
+    var start = parseISO(input.start);
+    if (start == null) return { ready: false };
+    var unpaid = activePeriods(input.unpaid);
+    var care = activePeriods(input.care);
+    var absence = 0;
+    input.absence.forEach(function (value) {
+      var n = asNumber(value);
+      if (n != null && n > 0) absence += n;
+    });
+
+    var careRows = care.map(function (row, i) {
+      var prevI = i === 0 ? null : care[i - 1].I;
+      var F, G, H, J, I;
+      if (i === 0) {
+        F = row.from == null ? 0 : diffDays(start, row.from);
+        G = row.days === 0 ? 0 : yearLength(start);
+        H = G - F > 0 ? G - F : 0;
+        J = 0;
+        I = row.from == null || row.to == null ? null : addDays(row.to, H);
+      } else {
+        F = row.from == null || prevI == null || !(prevI < row.from) ? 0 : diffDays(prevI, row.from) - 1;
+        G = row.days === 0 ? 0 : (prevI != null && row.from != null && prevI < row.from ? yearLength(prevI) : yearLength(start));
+        H = G - F > 0 ? G - F : 0;
+        J = row.from != null && prevI != null && prevI > row.from ? diffDays(row.from, prevI) + 1 : 0;
+        if (row.from == null || row.to == null) I = null;
+        else I = addDays(row.to, F === 0 ? J : H);
+      }
+      row.F = F;
+      row.G = G;
+      row.H = H;
+      row.J = J;
+      row.I = I;
+      row.K = 0;
+      return row;
+    });
+
+    var shiftedByCare = null;
+    careRows.forEach(function (row) {
+      if (row.I != null && (shiftedByCare == null || row.I > shiftedByCare)) shiftedByCare = row.I;
+    });
+    var baseEnd = shiftedByCare == null ? nominalEnd(start) : shiftedByCare;
+
+    var anchor = unpaid.length ? unpaid[0].from : null;
+    var prevG = 0;
+    var running = 0;
+    var maxG = 0;
+    unpaid.forEach(function (row, i) {
+      var I = addDays(baseEnd, i === 0 ? 0 : prevG);
+      var H = anchor == null ? 100000 : diffDays(anchor, I) + 1;
+      running += row.days;
+      var F = row.days === 0 ? 0 : (H > 14 ? running : H);
+      var G = F === 0 || F <= 14 ? 0 : F - 14;
+      row.I = I;
+      row.H = H;
+      row.F = F;
+      row.G = G;
+      if (G > maxG) maxG = G;
+      prevG = G;
+    });
+
+    var sumK = 0;
+    for (var k = 1; k < careRows.length; k++) {
+      var prevI = careRows[k - 1].I;
+      var currI = careRows[k].I;
+      var adj = 0;
+      if (prevI != null && currI != null) {
+        var lo = addDays(prevI, 1);
+        unpaid.forEach(function (row) {
+          if (row.to != null && row.from != null && row.to > lo && row.to < currI) {
+            adj += diffDays(row.from, lo);
+          }
+        });
+      }
+      careRows[k].K = adj;
+      sumK += adj;
+    }
+
+    var extraUnpaid = maxG - sumK;
+    var endBeforeAbsence = addDays(baseEnd, extraUnpaid);
+    var end = addDays(endBeforeAbsence, absence);
+    var positiveF = careRows.filter(function (row) { return row.F > 0; }).length;
+    var segments = [];
+    if (positiveF > 1) {
+      var ends = careRows.filter(function (row) { return row.I != null; }).map(function (row) { return row.I; });
+      if (ends.length >= 2) {
+        segments.push({ from: start, to: ends[0] });
+        for (var s = 1; s < ends.length; s++) {
+          var from = addDays(segments[segments.length - 1].to, 1);
+          var to = s === ends.length - 1 ? end : ends[s];
+          segments.push({ from: from, to: to });
+        }
+      }
+    }
+
+    var unpaidTotal = unpaid.reduce(function (sum, row) { return sum + row.days; }, 0);
+    var warnings = [];
+    unpaid.concat(care).forEach(function (row) {
+      if (row.from != null && row.from < start) {
+        warnings.push("Есть период с началом раньше даты начала рабочего года. Для переходящего отпуска укажите только часть внутри текущего рабочего года.");
+      }
+    });
+    if (warnings.length > 1) warnings = [warnings[0]];
+
+    return {
+      ready: true,
+      start: start,
+      nominalEnd: nominalEnd(start),
+      yearDays: yearLength(start),
+      baseEnd: baseEnd,
+      end: end,
+      unpaidTotal: unpaidTotal,
+      unpaidExcess: maxG,
+      extraUnpaid: extraUnpaid,
+      sumK: sumK,
+      absence: absence,
+      careUsed: shiftedByCare != null,
+      segments: segments,
+      warnings: warnings,
+      person: [input.surname, input.name, input.patronymic].filter(Boolean).join(" "),
+      unit: input.unit || ""
+    };
+  }
+
+  var state = {
+    surname: "",
+    name: "",
+    patronymic: "",
+    unit: "",
+    start: "",
+    unpaid: [blankPeriod()],
+    care: [blankPeriod()],
+    absence: [""]
+  };
+
+  function rowTemplate(kind, row, index, total) {
+    var remove = total > 1 ? '<button type="button" data-remove="' + kind + '" data-index="' + index + '">Удалить строку</button>' : "";
+    return '<div class="row" data-kind="' + kind + '" data-index="' + index + '">' +
+      '<label><span class="row-label">Дата начала</span><input type="date" data-field="from" value="' + row.from + '"></label>' +
+      '<label><span class="row-label">Дата окончания</span><input type="date" data-field="to" value="' + row.to + '"></label>' +
+      '<label><span class="row-label">Дней</span><input type="number" data-field="days" min="0" step="1" value="' + row.days + '"></label>' +
+      remove +
+      "</div>";
+  }
+
+  function renderPeriods(kind) {
+    var host = document.getElementById(kind + "-rows");
+    host.innerHTML = state[kind].map(function (row, index) {
+      return rowTemplate(kind, row, index, state[kind].length);
+    }).join("");
+  }
+
+  function renderAbsence() {
+    var host = document.getElementById("absence-rows");
+    host.innerHTML = state.absence.map(function (value, index) {
+      var remove = state.absence.length > 1 ? '<button type="button" data-remove="absence" data-index="' + index + '">Удалить строку</button>' : "";
+      return '<div class="absence-row"><label><span class="row-label">Дней</span><input type="number" data-field="days" min="0" step="1" value="' + value + '"></label>' + remove + "</div>";
+    }).join("");
+  }
+
+  function renderResult() {
+    var host = document.getElementById("result-body");
+    var result = calc({
+      surname: state.surname,
+      name: state.name,
+      patronymic: state.patronymic,
+      unit: state.unit,
+      start: state.start,
+      unpaid: state.unpaid,
+      care: state.care,
+      absence: state.absence
+    });
+    if (!result.ready) {
+      host.innerHTML = "<p>Укажите дату начала рабочего года.</p>";
+      return;
+    }
+    var who = result.person ? "<p>" + escapeHtml(result.person) + (result.unit ? ", " + escapeHtml(result.unit) : "") + "</p>" : "";
+    var segments = "";
+    if (result.segments.length) {
+      segments = "<p>По периодам, потому что отпуск по уходу прерывался работой:</p><ul class=\"segments\">" +
+        result.segments.map(function (seg) {
+          return "<li>" + formatRu(seg.from) + " — " + formatRu(seg.to) + "</li>";
+        }).join("") + "</ul>";
+    }
+    var facts = "<ul class=\"facts\">" +
+      "<li>Без исключаемых периодов год закончился бы " + formatRu(result.nominalEnd) + " (" + result.yearDays + " дн.).</li>" +
+      "<li>Отпуск без сохранения: " + formatNum(result.unpaidTotal) + " дн., из них сверх 14: " + formatNum(result.unpaidExcess) + " дн.</li>" +
+      (result.sumK ? "<li>Поправка на пересечение соцотпуска с промежутком между отпусками по уходу: " + formatNum(result.sumK) + " дн.</li>" : "") +
+      "<li>" + (result.careUsed ? "Отпуск по уходу учтён. Окончание после него, до прогулов и остатка соцотпуска: " + formatRu(result.baseEnd) + "." : "Отпуска по уходу нет.") + "</li>" +
+      "<li>Прогулы: " + formatNum(result.absence) + " дн.</li>" +
+      "</ul>";
+    var warnings = result.warnings.map(function (text) {
+      return '<div class="warn">' + escapeHtml(text) + "</div>";
+    }).join("");
+    host.innerHTML = who +
+      '<div class="dates">' + formatRu(result.start) + " — " + formatRu(result.end) + "</div>" +
+      segments + facts + warnings;
+  }
+
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+
+  function renderAll() {
+    document.getElementById("surname").value = state.surname;
+    document.getElementById("name").value = state.name;
+    document.getElementById("patronymic").value = state.patronymic;
+    document.getElementById("unit").value = state.unit;
+    document.getElementById("start").value = state.start;
+    renderPeriods("unpaid");
+    renderPeriods("care");
+    renderAbsence();
+    renderResult();
+  }
+
+  function syncDays(row, daysInput) {
+    if (row.daysManual) return;
+    if (row.from && row.to) {
+      var a = parseISO(row.from);
+      var b = parseISO(row.to);
+      row.days = a != null && b != null ? String(diffDays(a, b) + 1) : "";
+    } else {
+      row.days = "";
+    }
+    if (daysInput) daysInput.value = row.days;
+  }
+
+  document.getElementById("surname").addEventListener("input", function (e) { state.surname = e.target.value; renderResult(); });
+  document.getElementById("name").addEventListener("input", function (e) { state.name = e.target.value; renderResult(); });
+  document.getElementById("patronymic").addEventListener("input", function (e) { state.patronymic = e.target.value; renderResult(); });
+  document.getElementById("unit").addEventListener("input", function (e) { state.unit = e.target.value; renderResult(); });
+  document.getElementById("start").addEventListener("input", function (e) { state.start = e.target.value; renderResult(); });
+
+  function bindPeriod(kind) {
+    document.getElementById(kind + "-rows").addEventListener("input", function (e) {
+      var box = e.target.closest("[data-index]");
+      if (!box) return;
+      var row = state[kind][+box.dataset.index];
+      var field = e.target.dataset.field;
+      if (field === "days") {
+        row.days = e.target.value;
+        row.daysManual = e.target.value !== "";
+      } else {
+        row[field] = e.target.value;
+        if (field === "from" || field === "to") syncDays(row, box.querySelector("[data-field=days]"));
+      }
+      renderResult();
+    });
+    document.getElementById(kind + "-rows").addEventListener("click", function (e) {
+      var button = e.target.closest("[data-remove]");
+      if (!button) return;
+      state[kind].splice(+button.dataset.index, 1);
+      renderPeriods(kind);
+      renderResult();
+    });
+  }
+  bindPeriod("unpaid");
+  bindPeriod("care");
+
+  document.getElementById("absence-rows").addEventListener("input", function (e) {
+    var box = e.target.closest(".absence-row");
+    if (!box) return;
+    var index = Array.prototype.indexOf.call(box.parentNode.children, box);
+    state.absence[index] = e.target.value;
+    renderResult();
+  });
+  document.getElementById("absence-rows").addEventListener("click", function (e) {
+    var button = e.target.closest("[data-remove]");
+    if (!button) return;
+    state.absence.splice(+button.dataset.index, 1);
+    renderAbsence();
+    renderResult();
+  });
+
+  function addPeriod(kind) {
+    if (state[kind].length >= MAX_ROWS) return;
+    state[kind].push(blankPeriod());
+    renderPeriods(kind);
+    var boxes = document.getElementById(kind + "-rows").querySelectorAll("[data-index]");
+    var last = boxes[boxes.length - 1].querySelector("input");
+    if (last) last.focus();
+  }
+  document.getElementById("add-unpaid").addEventListener("click", function () { addPeriod("unpaid"); });
+  document.getElementById("add-care").addEventListener("click", function () { addPeriod("care"); });
+  document.getElementById("add-absence").addEventListener("click", function () {
+    if (state.absence.length >= MAX_ROWS) return;
+    state.absence.push("");
+    renderAbsence();
+    var inputs = document.getElementById("absence-rows").querySelectorAll("input");
+    inputs[inputs.length - 1].focus();
+  });
+  document.getElementById("clear").addEventListener("click", function () {
+    state.surname = "";
+    state.name = "";
+    state.patronymic = "";
+    state.unit = "";
+    state.start = "";
+    state.unpaid = [blankPeriod()];
+    state.care = [blankPeriod()];
+    state.absence = [""];
+    renderAll();
+  });
+
+  window.raschetCalc = calc;
+  renderAll();
+})();
+</script>
+</body>
+</html>
