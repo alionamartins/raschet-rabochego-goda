@@ -4,124 +4,221 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Расчёт рабочего года</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
   <style>
     :root {
       color-scheme: light;
-      --ink: #1c1915;
-      --muted: #5c564c;
-      --line: #d9d1c3;
-      --paper: #f7f4ee;
-      --input: #fffdf6;
-      --result: #1f3d34;
-      --result-bg: #e7f0ea;
-      --warn: #7a3e12;
-      --warn-bg: #f8ecd9;
+      --ilex: #00bcd4;
+      --ilex-dark: #01a5ba;
+      --ilex-soft: #e7f7fa;
+      --yellow: #fcc100;
+      --ink: #252626;
+      --muted: #7f7f7f;
+      --line: #e1e2e6;
+      --line-strong: #d4d5d9;
+      --paper: #f1f2f6;
+      --card: #fff;
+      --warn: #c62828;
+      --warn-bg: #fff1f0;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       background: var(--paper);
       color: var(--ink);
-      font: 16px/1.45 "Segoe UI", sans-serif;
+      font: 16px/1.5 Roboto, "Segoe UI", sans-serif;
+    }
+    .topbar {
+      background: var(--ilex);
+      color: #fff;
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06);
+    }
+    .topbar-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      min-height: 70px;
+      padding: 14px 20px 12px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .topbar-mark {
+      width: 10px;
+      height: 36px;
+      border-radius: 8px;
+      background: var(--yellow);
+      flex: none;
+    }
+    .topbar h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: 0.2px;
+    }
+    .topbar-kicker {
+      margin: 0 0 2px;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      opacity: 0.9;
     }
     main {
-      max-width: 920px;
+      max-width: 960px;
       margin: 0 auto;
-      padding: 28px 20px 64px;
+      padding: 22px 20px 64px;
     }
-    h1 { font-size: 1.7rem; line-height: 1.2; margin: 0 0 8px; }
-    h2 { font-size: 1.05rem; margin: 0 0 8px; }
+    h2 {
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.3;
+      margin: 0 0 10px;
+      color: var(--ink);
+    }
     p { margin: 0 0 10px; }
-    .lede { color: var(--muted); max-width: 68ch; }
+    .lede { color: #575757; max-width: 72ch; margin-bottom: 16px; }
     section {
-      background: #fff;
+      background: var(--card);
       border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 16px 16px 12px;
-      margin: 14px 0;
+      border-radius: 3px;
+      padding: 18px 18px 14px;
+      margin: 12px 0;
     }
     .grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
+      gap: 14px 16px;
     }
-    label { display: block; font-size: 0.92rem; }
+    label { display: block; font-size: 13px; font-weight: 500; color: #4a4a4a; }
     label span, .row-label {
       display: block;
-      margin-bottom: 4px;
-      color: var(--muted);
+      margin-bottom: 6px;
+      color: #4a4a4a;
+      font-size: 13px;
+      font-weight: 500;
     }
-    input, button {
-      font: inherit;
-      color: inherit;
-    }
+    input, button { font: inherit; color: inherit; }
     input[type="text"], input[type="date"], input[type="number"] {
       width: 100%;
-      background: var(--input);
-      border: 1px solid #c9bfae;
-      border-radius: 8px;
-      padding: 8px 10px;
+      background: #fff;
+      border: 1px solid var(--line-strong);
+      border-radius: 3px;
+      padding: 9px 12px;
+      min-height: 40px;
+      color: var(--ink);
+      font-size: 16px;
+      font-weight: 400;
     }
-    input:focus { outline: 2px solid #2f6f5e; border-color: #2f6f5e; }
-    .hint { color: var(--muted); font-size: 0.92rem; }
-    .rows { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+    input:hover { border-color: #afb0b3; }
+    input:focus {
+      outline: none;
+      border-color: var(--ilex);
+      box-shadow: 0 0 0 3px rgba(0, 188, 212, 0.18);
+    }
+    .hint { color: var(--muted); font-size: 14px; line-height: 1.45; }
+    .rows { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
     .row {
       display: grid;
       grid-template-columns: 1.2fr 1.2fr 0.8fr auto;
-      gap: 8px;
+      gap: 10px;
       align-items: end;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
     }
+    .row:first-child { border-top: 0; padding-top: 0; }
     .absence-row {
       display: grid;
-      grid-template-columns: 160px auto;
-      gap: 8px;
+      grid-template-columns: 180px auto;
+      gap: 10px;
       align-items: end;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
     }
+    .absence-row:first-child { border-top: 0; padding-top: 0; }
     button {
       background: #fff;
-      border: 1px solid #c9bfae;
-      border-radius: 8px;
-      padding: 8px 12px;
+      border: 1px solid var(--ilex);
+      border-radius: 30px;
+      color: var(--ilex);
+      padding: 8px 18px;
+      min-height: 40px;
       cursor: pointer;
+      font-weight: 500;
     }
-    button:hover { background: #f3eee4; }
-    button.primary { background: var(--result); color: #fff; border-color: var(--result); }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    button:hover { background: var(--ilex-soft); }
+    button:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(0, 188, 212, 0.28);
+    }
+    button[data-remove] {
+      border-color: transparent;
+      background: transparent;
+      color: var(--muted);
+      padding: 8px 10px;
+    }
+    button[data-remove]:hover { background: var(--warn-bg); color: var(--warn); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
     #result {
-      background: var(--result-bg);
-      border-color: #b7d0c4;
+      border-top: 4px solid var(--ilex);
+      background: #fff;
     }
-    #result h2 { color: var(--result); }
+    #result h2 { color: var(--ilex-dark); }
     .dates {
-      font-size: 1.35rem;
-      font-weight: 650;
-      margin: 6px 0 8px;
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: 0.2px;
+      color: var(--ink);
+      margin: 4px 0 10px;
     }
-    .segments { margin: 8px 0 0; padding-left: 18px; }
-    .facts { margin: 8px 0 0; padding-left: 18px; }
+    .segments, .facts { margin: 8px 0 0; padding-left: 18px; }
+    .segments li::marker, .facts li::marker { color: var(--ilex); }
+    .facts li, .segments li { margin: 4px 0; }
     .warn {
       background: var(--warn-bg);
       color: var(--warn);
-      border-radius: 8px;
-      padding: 8px 10px;
-      margin-top: 8px;
+      border-radius: 3px;
+      padding: 10px 12px;
+      margin-top: 10px;
     }
-    details { margin-top: 8px; }
-    summary { cursor: pointer; color: var(--muted); }
+    details {
+      margin-top: 8px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      padding: 12px 16px;
+    }
+    summary { cursor: pointer; color: var(--ilex); font-weight: 500; }
+    summary:hover { color: var(--ilex-dark); }
     @media (max-width: 720px) {
+      .topbar h1 { font-size: 18px; }
       .grid, .row, .absence-row { grid-template-columns: 1fr; }
+      .dates { font-size: 22px; }
+      button[data-remove] { justify-self: start; }
     }
     @media print {
       body { background: #fff; }
-      section { break-inside: avoid; }
-      .actions, details { display: none; }
+      .topbar { box-shadow: none; }
+      section, details { break-inside: avoid; }
+      .actions, details, button { display: none; }
     }
   </style>
 </head>
 <body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <span class="topbar-mark" aria-hidden="true"></span>
+    <div>
+      <p class="topbar-kicker">Трудовой отпуск</p>
+      <h1>Расчёт рабочего года</h1>
+    </div>
+  </div>
+</header>
 <main>
-  <h1>Расчёт рабочего года</h1>
-  <p class="lede">Исчисление рабочего года для трудового отпуска, кроме отпуска за работу с вредными и (или) опасными условиями труда. Считает один случай по формулам листа «Расчет».</p>
+  <p class="lede">Исчисление рабочего года для трудового отпуска, кроме отпуска за работу с вредными и (или) опасными условиями труда.</p>
 
   <section>
     <h2>Работник</h2>
@@ -174,7 +271,7 @@
   </section>
 
   <div class="actions">
-    <button type="button" id="clear" class="primary">Очистить данные</button>
+    <button type="button" id="clear">Очистить данные</button>
   </div>
 
   <details>
