@@ -184,10 +184,24 @@
       border-top: 4px solid var(--ilex);
       background: #fff;
       box-shadow: 0 8px 18px rgba(37, 38, 38, 0.08);
-      max-height: calc(100vh - 86px);
+      max-height: 35vh;
       overflow: auto;
+      margin-top: 8px;
+      margin-bottom: 8px;
+      padding: 10px 14px 8px;
     }
-    #result h2 { color: var(--ilex-dark); }
+    #result h2 {
+      color: var(--ilex-dark);
+      font-size: 16px;
+      margin: 0 0 4px;
+    }
+    #result p { margin: 0 0 4px; font-size: 14px; }
+    #result .dates { font-size: 20px; margin: 0 0 4px; }
+    #result .facts,
+    #result .segments { margin: 2px 0 0; font-size: 13px; line-height: 1.35; }
+    #result .facts li,
+    #result .segments li { margin: 0; }
+    #result .warn { margin-top: 6px; padding: 6px 8px; }
     input.is-invalid { border-color: var(--warn); }
     input.is-invalid:focus { box-shadow: 0 0 0 3px rgba(198, 40, 40, 0.18); }
     .field-error {
