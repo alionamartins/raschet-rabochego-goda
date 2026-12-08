@@ -187,14 +187,6 @@
       max-height: calc(100vh - 86px);
       overflow: auto;
     }
-    .result-head {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .result-head h2 { margin: 0; }
-    .result-head .actions { margin-top: 0; }
     #result h2 { color: var(--ilex-dark); }
     input.is-invalid { border-color: var(--warn); }
     input.is-invalid:focus { box-shadow: 0 0 0 3px rgba(198, 40, 40, 0.18); }
@@ -258,13 +250,7 @@
   <p class="lede">Исчисление рабочего года для трудового отпуска, кроме отпуска за работу с вредными и (или) опасными условиями труда.</p>
 
   <section id="result" aria-live="polite">
-    <div class="result-head">
-      <h2>Рабочий год</h2>
-      <div class="actions">
-        <button type="button" id="print">Печать</button>
-        <button type="button" id="clear">Очистить данные</button>
-      </div>
-    </div>
+    <h2>Рабочий год</h2>
     <div id="result-body"></div>
   </section>
 
@@ -312,6 +298,11 @@
       <button type="button" id="add-absence">Добавить строку</button>
     </div>
   </section>
+
+  <div class="actions">
+    <button type="button" id="print">Печать</button>
+    <button type="button" id="clear">Очистить данные</button>
+  </div>
 
   <details>
     <summary>Как заполнять, если период на стыке двух рабочих лет</summary>
@@ -598,7 +589,7 @@
     });
     if (!result.ready) {
       lastSignature = "";
-      host.innerHTML = "<p>Укажите дату начала рабочего года.</p>";
+      host.innerHTML = "";
       return;
     }
     var who = result.person ? "<p>" + escapeHtml(result.person) + (result.unit ? ", " + escapeHtml(result.unit) : "") + "</p>" : "";
