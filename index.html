@@ -23,12 +23,12 @@
   <style>
     :root {
       color-scheme: light;
-      --ilex: #00bcd4;
-      --ilex-dark: #01a5ba;
-      --ilex-soft: #e7f7fa;
+      --ilex: #00acc1;
+      --ilex-dark: #00838f;
+      --ilex-soft: #e0f7fa;
       --yellow: #fcc100;
       --ink: #252626;
-      --muted: #7f7f7f;
+      --muted: #595959;
       --line: #e1e2e6;
       --line-strong: #d4d5d9;
       --paper: #f1f2f6;
@@ -44,6 +44,9 @@
       font: 16px/1.5 Roboto, "Segoe UI", sans-serif;
     }
     .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
       background: var(--ilex);
       color: #fff;
       box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06);
@@ -118,7 +121,7 @@
       width: 100%;
       background: #fff;
       border: 1px solid var(--line-strong);
-      border-radius: 3px;
+      border-radius: 8px;
       padding: 9px 12px;
       min-height: 40px;
       color: var(--ink);
@@ -129,7 +132,7 @@
     input:focus {
       outline: none;
       border-color: var(--ilex);
-      box-shadow: 0 0 0 3px rgba(0, 188, 212, 0.18);
+      box-shadow: 0 0 0 3px rgba(0, 172, 193, 0.18);
     }
     .hint { color: var(--muted); font-size: 14px; line-height: 1.45; }
     .rows { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
@@ -164,21 +167,42 @@
     button:hover { background: var(--ilex-soft); }
     button:focus-visible {
       outline: none;
-      box-shadow: 0 0 0 3px rgba(0, 188, 212, 0.28);
+      box-shadow: 0 0 0 3px rgba(0, 172, 193, 0.28);
     }
-    button[data-remove] {
+    button[data-clear] {
       border-color: transparent;
       background: transparent;
       color: var(--muted);
       padding: 8px 10px;
     }
-    button[data-remove]:hover { background: var(--warn-bg); color: var(--warn); }
+    button[data-clear]:hover { background: var(--warn-bg); color: var(--warn); }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
     #result {
+      position: sticky;
+      top: 70px;
+      z-index: 20;
       border-top: 4px solid var(--ilex);
       background: #fff;
+      box-shadow: 0 8px 18px rgba(37, 38, 38, 0.08);
+      max-height: calc(100vh - 86px);
+      overflow: auto;
     }
+    .result-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .result-head h2 { margin: 0; }
+    .result-head .actions { margin-top: 0; }
     #result h2 { color: var(--ilex-dark); }
+    input.is-invalid { border-color: var(--warn); }
+    input.is-invalid:focus { box-shadow: 0 0 0 3px rgba(198, 40, 40, 0.18); }
+    .field-error {
+      margin: 8px 0 0;
+      color: var(--warn);
+      font-size: 14px;
+    }
     .dates {
       font-size: 28px;
       font-weight: 700;
@@ -210,11 +234,11 @@
       .topbar h1 { font-size: 18px; }
       .grid, .row, .absence-row { grid-template-columns: 1fr; }
       .dates { font-size: 22px; }
-      button[data-remove] { justify-self: start; }
+      button[data-clear] { justify-self: start; }
     }
     @media print {
       body { background: #fff; }
-      .topbar { box-shadow: none; }
+      .topbar, #result { position: static; box-shadow: none; max-height: none; overflow: visible; }
       section, details { break-inside: avoid; }
       .actions, details, button { display: none; }
     }
@@ -232,6 +256,17 @@
 </header>
 <main>
   <p class="lede">Исчисление рабочего года для трудового отпуска, кроме отпуска за работу с вредными и (или) опасными условиями труда.</p>
+
+  <section id="result" aria-live="polite">
+    <div class="result-head">
+      <h2>Рабочий год</h2>
+      <div class="actions">
+        <button type="button" id="print">Печать</button>
+        <button type="button" id="clear">Очистить данные</button>
+      </div>
+    </div>
+    <div id="result-body"></div>
+  </section>
 
   <section>
     <h2>Работник</h2>
@@ -277,15 +312,6 @@
       <button type="button" id="add-absence">Добавить строку</button>
     </div>
   </section>
-
-  <section id="result" aria-live="polite">
-    <h2>Рабочий год</h2>
-    <div id="result-body"></div>
-  </section>
-
-  <div class="actions">
-    <button type="button" id="clear">Очистить данные</button>
-  </div>
 
   <details>
     <summary>Как заполнять, если период на стыке двух рабочих лет</summary>
@@ -340,7 +366,14 @@
   }
   function blankPeriod() { return { from: "", to: "", days: "", daysManual: false }; }
 
+  function datesInverted(from, to) {
+    var a = parseISO(from);
+    var b = parseISO(to);
+    return a != null && b != null && b < a;
+  }
+
   function periodDays(row) {
+    if (datesInverted(row.from, row.to)) return 0;
     var manual = asNumber(row.days);
     if (row.daysManual && manual != null) return manual;
     var a = parseISO(row.from);
@@ -351,6 +384,7 @@
 
   function activePeriods(list) {
     return list.filter(function (row) {
+      if (datesInverted(row.from, row.to)) return false;
       return row.from || row.to || (row.days !== "" && row.days != null);
     }).map(function (row) {
       return {
@@ -496,28 +530,30 @@
     absence: [""]
   };
 
-  function rowTemplate(kind, row, index, total) {
-    var remove = total > 1 ? '<button type="button" data-remove="' + kind + '" data-index="' + index + '">Удалить строку</button>' : "";
-    return '<div class="row" data-kind="' + kind + '" data-index="' + index + '">' +
+  function rowTemplate(kind, row, index) {
+    var inverted = datesInverted(row.from, row.to);
+    var error = inverted ? '<p class="field-error">Дата окончания раньше даты начала. Этот период в расчёт не входит.</p>' : "";
+    return '<div class="period" data-kind="' + kind + '" data-index="' + index + '">' +
+      '<div class="row">' +
       '<label><span class="row-label">Дата начала</span><input type="date" data-field="from" value="' + row.from + '"></label>' +
-      '<label><span class="row-label">Дата окончания</span><input type="date" data-field="to" value="' + row.to + '"></label>' +
+      '<label><span class="row-label">Дата окончания</span><input type="date" data-field="to" value="' + row.to + '"' + (inverted ? ' class="is-invalid"' : "") + '></label>' +
       '<label><span class="row-label">Дней</span><input type="number" data-field="days" min="0" step="1" value="' + row.days + '"></label>' +
-      remove +
-      "</div>";
+      '<button type="button" data-clear="' + kind + '" data-index="' + index + '">Очистить</button>' +
+      "</div>" + error + "</div>";
   }
 
   function renderPeriods(kind) {
     var host = document.getElementById(kind + "-rows");
     host.innerHTML = state[kind].map(function (row, index) {
-      return rowTemplate(kind, row, index, state[kind].length);
+      return rowTemplate(kind, row, index);
     }).join("");
   }
 
   function renderAbsence() {
     var host = document.getElementById("absence-rows");
     host.innerHTML = state.absence.map(function (value, index) {
-      var remove = state.absence.length > 1 ? '<button type="button" data-remove="absence" data-index="' + index + '">Удалить строку</button>' : "";
-      return '<div class="absence-row"><label><span class="row-label">Дней</span><input type="number" data-field="days" min="0" step="1" value="' + value + '"></label>' + remove + "</div>";
+      return '<div class="absence-row" data-index="' + index + '"><label><span class="row-label">Дней</span><input type="number" data-field="days" min="0" step="1" value="' + value + '"></label>' +
+        '<button type="button" data-clear="absence" data-index="' + index + '">Очистить</button></div>';
     }).join("");
   }
 
@@ -612,7 +648,7 @@
     if (row.from && row.to) {
       var a = parseISO(row.from);
       var b = parseISO(row.to);
-      row.days = a != null && b != null ? String(diffDays(a, b) + 1) : "";
+      row.days = a != null && b != null && b >= a ? String(diffDays(a, b) + 1) : "";
     } else {
       row.days = "";
     }
@@ -638,30 +674,54 @@
         row[field] = e.target.value;
         if (field === "from" || field === "to") syncDays(row, box.querySelector("[data-field=days]"));
       }
+      showRowError(box, row);
       renderResult();
     });
     document.getElementById(kind + "-rows").addEventListener("click", function (e) {
-      var button = e.target.closest("[data-remove]");
+      var button = e.target.closest("[data-clear]");
       if (!button) return;
-      state[kind].splice(+button.dataset.index, 1);
-      renderPeriods(kind);
-      renderResult();
+      clearRow(kind, +button.dataset.index);
     });
   }
   bindPeriod("unpaid");
   bindPeriod("care");
 
+  function showRowError(box, row) {
+    var inverted = datesInverted(row.from, row.to);
+    var toInput = box.querySelector("[data-field=to]");
+    if (toInput) toInput.classList.toggle("is-invalid", inverted);
+    var note = box.querySelector(".field-error");
+    if (!inverted) {
+      if (note) note.remove();
+      return;
+    }
+    if (!note) {
+      note = document.createElement("p");
+      note.className = "field-error";
+      box.appendChild(note);
+    }
+    note.textContent = "Дата окончания раньше даты начала. Этот период в расчёт не входит.";
+  }
+
+  function clearRow(kind, index) {
+    if (state[kind].length > 1) state[kind].splice(index, 1);
+    else state[kind][index] = blankPeriod();
+    renderPeriods(kind);
+    renderResult();
+  }
+
   document.getElementById("absence-rows").addEventListener("input", function (e) {
-    var box = e.target.closest(".absence-row");
+    var box = e.target.closest("[data-index]");
     if (!box) return;
-    var index = Array.prototype.indexOf.call(box.parentNode.children, box);
-    state.absence[index] = e.target.value;
+    state.absence[+box.dataset.index] = e.target.value;
     renderResult();
   });
   document.getElementById("absence-rows").addEventListener("click", function (e) {
-    var button = e.target.closest("[data-remove]");
+    var button = e.target.closest("[data-clear]");
     if (!button) return;
-    state.absence.splice(+button.dataset.index, 1);
+    var index = +button.dataset.index;
+    if (state.absence.length > 1) state.absence.splice(index, 1);
+    else state.absence[index] = "";
     renderAbsence();
     renderResult();
   });
@@ -683,6 +743,7 @@
     var inputs = document.getElementById("absence-rows").querySelectorAll("input");
     inputs[inputs.length - 1].focus();
   });
+  document.getElementById("print").addEventListener("click", function () { window.print(); });
   document.getElementById("clear").addEventListener("click", function () {
     state.surname = "";
     state.name = "";
