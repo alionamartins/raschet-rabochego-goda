@@ -184,7 +184,7 @@
       border-top: 4px solid var(--ilex);
       background: #fff;
       box-shadow: 0 8px 18px rgba(37, 38, 38, 0.08);
-      max-height: 35vh;
+      max-height: 48vh;
       overflow: auto;
       margin-top: 8px;
       margin-bottom: 8px;
@@ -204,11 +204,22 @@
     #result .warn { margin-top: 6px; padding: 6px 8px; }
     input.is-invalid { border-color: var(--warn); }
     input.is-invalid:focus { box-shadow: 0 0 0 3px rgba(198, 40, 40, 0.18); }
-    .field-error {
+    .field-error, .field-note {
       margin: 8px 0 0;
-      color: var(--warn);
       font-size: 14px;
     }
+    .field-error { color: var(--warn); }
+    .field-note { color: var(--ink); }
+    .reason-line { display: block; max-width: 460px; margin-top: 8px; }
+    .basis { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+    details.person {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      padding: 18px 18px 14px;
+      margin: 12px 0;
+    }
+    details.person .grid { margin-top: 12px; }
     .dates {
       font-size: 28px;
       font-weight: 700;
@@ -245,8 +256,11 @@
     @media print {
       body { background: #fff; }
       .topbar, #result { position: static; box-shadow: none; max-height: none; overflow: visible; }
-      section, details { break-inside: avoid; }
-      .actions, details, button { display: none; }
+      #result { border: 0; padding: 0; }
+      section, details.person { break-inside: avoid; }
+      .lede, .hint, .actions, button, .howto, noscript { display: none !important; }
+      section.is-dormant, .period.is-empty, .absence-row.is-empty, details.person:not(.is-filled) { display: none !important; }
+      details.person summary { display: none; }
     }
   </style>
 </head>
@@ -268,15 +282,15 @@
     <div id="result-body"></div>
   </section>
 
-  <section>
-    <h2>Работник</h2>
+  <details class="person" id="person">
+    <summary>Работник</summary>
     <div class="grid">
       <label>Фамилия <input id="surname" type="text" autocomplete="off"></label>
       <label>Имя <input id="name" type="text" autocomplete="off"></label>
       <label>Отчество <input id="patronymic" type="text" autocomplete="off"></label>
       <label>Подразделение <input id="unit" type="text" autocomplete="off"></label>
     </div>
-  </section>
+  </details>
 
   <section>
     <h2>Дата начала рабочего года</h2>
@@ -318,7 +332,7 @@
     <button type="button" id="clear">Очистить данные</button>
   </div>
 
-  <details>
+  <details class="howto">
     <summary>Как заполнять, если период на стыке двух рабочих лет</summary>
     <p class="hint">Каждый рабочий год сдвигается отдельно. Пример из примечания к листу: рабочий год с 10.06.2022, отпуск по уходу с 28.04.2023 по 22.06.2025 — окончание 04.08.2025. Дальше отпуск без сохранения с 04.08.2025 по 02.09.2025 и новый отпуск по уходу считаются уже от нового начала, 05.08.2025, а не приписываются к первому году.</p>
   </details>
@@ -369,7 +383,45 @@
     var n = Number(String(value).replace(",", ".").replace(/\s/g, ""));
     return isFinite(n) ? n : null;
   }
-  function blankPeriod() { return { from: "", to: "", days: "", daysManual: false }; }
+  function blankPeriod() { return { from: "", to: "", days: "", daysManual: false, reason: "" }; }
+
+  function calendarDays(row) {
+    var a = parseISO(row.from);
+    var b = parseISO(row.to);
+    if (a == null || b == null || b < a) return null;
+    return diffDays(a, b) + 1;
+  }
+
+  function manualAdjustment(row) {
+    var calendar = calendarDays(row);
+    var manual = asNumber(row.days);
+    if (!(row.daysManual && calendar != null && manual != null && manual !== calendar)) return null;
+    return { calendar: calendar, manual: manual, reason: row.reason || "" };
+  }
+
+  function overlapNotes(list) {
+    var notes = list.map(function () { return ""; });
+    var accepted = [];
+    list.forEach(function (row, i) {
+      var from = parseISO(row.from);
+      var to = parseISO(row.to);
+      if (from == null || to == null || to < from) return;
+      for (var k = 0; k < accepted.length; k++) {
+        var prev = accepted[k];
+        var hits = from <= prev.to && prev.from <= to;
+        if (!hits) continue;
+        var same = prev.from === from && prev.to === to;
+        var earlier = prev.index + 1;
+        var current = i + 1;
+        notes[i] = same
+          ? "Строка " + current + " повторяет строку " + earlier + ". В расчёт входят дни строки " + earlier + "."
+          : "Строка " + current + " пересекается со строкой " + earlier + ". В расчёт входят дни строки " + earlier + ".";
+        return;
+      }
+      accepted.push({ from: from, to: to, index: i });
+    });
+    return notes;
+  }
 
   function datesInverted(from, to) {
     var a = parseISO(from);
@@ -388,8 +440,9 @@
   }
 
   function activePeriods(list) {
-    return list.filter(function (row) {
-      if (datesInverted(row.from, row.to)) return false;
+    var notes = overlapNotes(list);
+    return list.filter(function (row, i) {
+      if (notes[i] || datesInverted(row.from, row.to)) return false;
       return row.from || row.to || (row.days !== "" && row.days != null);
     }).map(function (row) {
       return {
@@ -497,12 +550,30 @@
 
     var unpaidTotal = unpaid.reduce(function (sum, row) { return sum + row.days; }, 0);
     var warnings = [];
+    overlapNotes(input.unpaid).concat(overlapNotes(input.care)).forEach(function (text) {
+      if (text) warnings.push(text);
+    });
+    var startedEarly = false;
     unpaid.concat(care).forEach(function (row) {
-      if (row.from != null && row.from < start) {
+      if (!startedEarly && row.from != null && row.from < start) {
+        startedEarly = true;
         warnings.push("Есть период с началом раньше даты начала рабочего года. Для переходящего отпуска укажите только часть внутри текущего рабочего года.");
       }
     });
-    if (warnings.length > 1) warnings = [warnings[0]];
+    function adjustments(list, label) {
+      var notes = overlapNotes(list);
+      var found = [];
+      list.forEach(function (row, index) {
+        if (notes[index]) return;
+        var item = manualAdjustment(row);
+        if (!item) return;
+        item.row = index + 1;
+        item.label = label;
+        found.push(item);
+      });
+      return found;
+    }
+    var adjustmentsAll = adjustments(input.unpaid, "отпуска без сохранения").concat(adjustments(input.care, "отпуска по уходу"));
 
     return {
       ready: true,
@@ -519,6 +590,7 @@
       careUsed: shiftedByCare != null,
       segments: segments,
       warnings: warnings,
+      adjustments: adjustmentsAll,
       person: [input.surname, input.name, input.patronymic].filter(Boolean).join(" "),
       unit: input.unit || ""
     };
@@ -535,16 +607,20 @@
     absence: [""]
   };
 
+  function rowFilled(row) {
+    return !!(row.from || row.to || (row.days !== "" && row.days != null));
+  }
+
   function rowTemplate(kind, row, index) {
     var inverted = datesInverted(row.from, row.to);
-    var error = inverted ? '<p class="field-error">Дата окончания раньше даты начала. Этот период в расчёт не входит.</p>' : "";
-    return '<div class="period" data-kind="' + kind + '" data-index="' + index + '">' +
+    return '<div class="period' + (rowFilled(row) ? "" : " is-empty") + '" data-kind="' + kind + '" data-index="' + index + '">' +
       '<div class="row">' +
       '<label><span class="row-label">Дата начала</span><input type="date" data-field="from" value="' + row.from + '"></label>' +
       '<label><span class="row-label">Дата окончания</span><input type="date" data-field="to" value="' + row.to + '"' + (inverted ? ' class="is-invalid"' : "") + '></label>' +
       '<label><span class="row-label">Дней</span><input type="number" data-field="days" min="0" step="1" value="' + row.days + '"></label>' +
       '<button type="button" data-clear="' + kind + '" data-index="' + index + '">Очистить</button>' +
-      "</div>" + error + "</div>";
+      "</div>" +
+      '<div class="row-notes"></div></div>';
   }
 
   function renderPeriods(kind) {
@@ -552,14 +628,18 @@
     host.innerHTML = state[kind].map(function (row, index) {
       return rowTemplate(kind, row, index);
     }).join("");
+    refreshNotes(kind);
   }
 
   function renderAbsence() {
     var host = document.getElementById("absence-rows");
+    var filled = false;
     host.innerHTML = state.absence.map(function (value, index) {
-      return '<div class="absence-row" data-index="' + index + '"><label><span class="row-label">Дней</span><input type="number" data-field="days" min="0" step="1" value="' + value + '"></label>' +
+      if (value !== "" && value != null) filled = true;
+      return '<div class="absence-row' + (value === "" || value == null ? " is-empty" : "") + '" data-index="' + index + '"><label><span class="row-label">Дней</span><input type="number" data-field="days" min="0" step="1" value="' + value + '"></label>' +
         '<button type="button" data-clear="absence" data-index="' + index + '">Очистить</button></div>';
     }).join("");
+    document.getElementById("absence-section").classList.toggle("is-dormant", !filled);
   }
 
   var METRIKA = 114948315;
@@ -614,19 +694,45 @@
           return "<li>" + formatRu(seg.from) + " — " + formatRu(seg.to) + "</li>";
         }).join("") + "</ul>";
     }
-    var facts = "<ul class=\"facts\">" +
-      "<li>Без исключаемых периодов год закончился бы " + formatRu(result.nominalEnd) + " (" + result.yearDays + " дн.).</li>" +
-      "<li>Отпуск без сохранения: " + formatNum(result.unpaidTotal) + " дн., из них сверх 14: " + formatNum(result.unpaidExcess) + " дн.</li>" +
-      (result.sumK ? "<li>Поправка на пересечение соцотпуска с промежутком между отпусками по уходу: " + formatNum(result.sumK) + " дн.</li>" : "") +
-      "<li>" + (result.careUsed ? "Отпуск по уходу учтён. Окончание после него, до прогулов и остатка соцотпуска: " + formatRu(result.baseEnd) + "." : "Отпуска по уходу нет.") + "</li>" +
-      "<li>Прогулы: " + formatNum(result.absence) + " дн.</li>" +
-      "</ul>";
+    var lines = [
+      "Начало рабочего года: " + formatRu(result.start) + ".",
+      "Окончание без исключаемых периодов: " + formatRu(result.nominalEnd) + " (" + result.yearDays + " дн.)."
+    ];
+    if (result.unpaidTotal) {
+      var unpaidLine = "Отпуск без сохранения: в расчёт принято " + formatNum(result.unpaidTotal) + " дней. ";
+      if (result.sumK) {
+        unpaidLine += "Сверх 14 — " + formatNum(result.unpaidExcess) + " дней. После поправки на пересечение с отпуском по уходу в сдвиг входят " + formatNum(result.extraUnpaid) + " дней.";
+      } else if (result.extraUnpaid) {
+        unpaidLine += "Сверх 14 в сдвиг входят " + formatNum(result.extraUnpaid) + " дней.";
+      } else {
+        unpaidLine += "Сверх 14 дней нет, дата из-за этого отпуска не сдвигается.";
+      }
+      lines.push(unpaidLine);
+    }
+    if (result.careUsed) {
+      lines.push("После отпуска по уходу, до прогулов и сдвига за соцотпуск: " + formatRu(result.baseEnd) + ".");
+    }
+    var steps = [];
+    if (result.extraUnpaid) steps.push(formatNum(result.extraUnpaid) + " дней соцотпуска сверх 14");
+    if (result.absence) steps.push(formatNum(result.absence) + " дней прогулов");
+    var fromDate = result.careUsed ? result.baseEnd : result.nominalEnd;
+    if (!steps.length) lines.push("Окончание: " + formatRu(result.end) + ".");
+    else lines.push("Окончание: " + formatRu(fromDate) + " + " + steps.join(" + ") + " = " + formatRu(result.end) + ".");
+    result.adjustments.forEach(function (item) {
+      var line = "Ручная поправка, строка " + item.row + " " + item.label + ": по датам " + formatNum(item.calendar) + " дней, в расчёт принято " + formatNum(item.manual) + ".";
+      if (item.reason) line += " Причина: " + item.reason + ".";
+      lines.push(line);
+    });
+    var facts = "<ul class=\"facts\">" + lines.map(function (line) {
+      return "<li>" + escapeHtml(line) + "</li>";
+    }).join("") + "</ul>";
     var warnings = result.warnings.map(function (text) {
       return '<div class="warn">' + escapeHtml(text) + "</div>";
     }).join("");
     host.innerHTML = who +
       '<div class="dates">' + formatRu(result.start) + " — " + formatRu(result.end) + "</div>" +
-      segments + facts + warnings;
+      segments + facts + warnings +
+      '<p class="basis">Расчёт по методике листа «Расчет» для трудового отпуска без вредных условий. Соцотпуск по инициативе нанимателя в поля не вносится. Каждый рабочий год сдвигается отдельно.</p>';
     noteCalc(result);
   }
 
@@ -645,6 +751,7 @@
     renderPeriods("unpaid");
     renderPeriods("care");
     renderAbsence();
+    markPerson();
     renderResult();
   }
 
@@ -660,10 +767,10 @@
     if (daysInput) daysInput.value = row.days;
   }
 
-  document.getElementById("surname").addEventListener("input", function (e) { state.surname = e.target.value; renderResult(); });
-  document.getElementById("name").addEventListener("input", function (e) { state.name = e.target.value; renderResult(); });
-  document.getElementById("patronymic").addEventListener("input", function (e) { state.patronymic = e.target.value; renderResult(); });
-  document.getElementById("unit").addEventListener("input", function (e) { state.unit = e.target.value; renderResult(); });
+  document.getElementById("surname").addEventListener("input", function (e) { state.surname = e.target.value; markPerson(); renderResult(); });
+  document.getElementById("name").addEventListener("input", function (e) { state.name = e.target.value; markPerson(); renderResult(); });
+  document.getElementById("patronymic").addEventListener("input", function (e) { state.patronymic = e.target.value; markPerson(); renderResult(); });
+  document.getElementById("unit").addEventListener("input", function (e) { state.unit = e.target.value; markPerson(); renderResult(); });
   document.getElementById("start").addEventListener("input", function (e) { state.start = e.target.value; renderResult(); });
 
   function bindPeriod(kind) {
@@ -675,11 +782,13 @@
       if (field === "days") {
         row.days = e.target.value;
         row.daysManual = e.target.value !== "";
+      } else if (field === "reason") {
+        row.reason = e.target.value;
       } else {
         row[field] = e.target.value;
         if (field === "from" || field === "to") syncDays(row, box.querySelector("[data-field=days]"));
       }
-      showRowError(box, row);
+      refreshNotes(kind);
       renderResult();
     });
     document.getElementById(kind + "-rows").addEventListener("click", function (e) {
@@ -691,21 +800,57 @@
   bindPeriod("unpaid");
   bindPeriod("care");
 
-  function showRowError(box, row) {
-    var inverted = datesInverted(row.from, row.to);
-    var toInput = box.querySelector("[data-field=to]");
-    if (toInput) toInput.classList.toggle("is-invalid", inverted);
-    var note = box.querySelector(".field-error");
-    if (!inverted) {
-      if (note) note.remove();
+  function setNote(host, key, className, text) {
+    var el = host.querySelector('[data-note="' + key + '"]');
+    if (!text) {
+      if (el) el.remove();
       return;
     }
-    if (!note) {
-      note = document.createElement("p");
-      note.className = "field-error";
-      box.appendChild(note);
+    if (!el) {
+      el = document.createElement("p");
+      el.className = className;
+      el.setAttribute("data-note", key);
+      var reason = host.querySelector(".reason-line");
+      if (reason) host.insertBefore(el, reason);
+      else host.appendChild(el);
     }
-    note.textContent = "Дата окончания раньше даты начала. Этот период в расчёт не входит.";
+    el.textContent = text;
+  }
+
+  function refreshNotes(kind) {
+    var notes = overlapNotes(state[kind]);
+    var boxes = document.querySelectorAll("#" + kind + "-rows .period");
+    var filled = false;
+    for (var i = 0; i < boxes.length; i++) {
+      var row = state[kind][i];
+      var box = boxes[i];
+      var host = box.querySelector(".row-notes");
+      var empty = !rowFilled(row);
+      box.classList.toggle("is-empty", empty);
+      if (!empty) filled = true;
+      var inverted = datesInverted(row.from, row.to);
+      var toInput = box.querySelector("[data-field=to]");
+      if (toInput) toInput.classList.toggle("is-invalid", inverted);
+      setNote(host, "inverted", "field-error", inverted ? "Дата окончания раньше даты начала. Этот период в расчёт не входит." : "");
+      setNote(host, "overlap", "field-error", notes[i] || "");
+      var adjust = manualAdjustment(row);
+      setNote(host, "manual", "field-note", adjust ? "По указанным датам: " + formatNum(adjust.calendar) + " календарных дней. Для расчёта принято вручную: " + formatNum(adjust.manual) + "." : "");
+      var reason = host.querySelector(".reason-line");
+      if (!adjust) {
+        if (reason) reason.remove();
+      } else if (!reason) {
+        reason = document.createElement("label");
+        reason.className = "reason-line";
+        reason.innerHTML = '<span class="row-label">Почему число дней отличается от дат</span><input type="text" data-field="reason" value="' + escapeHtml(row.reason || "") + '">';
+        host.appendChild(reason);
+      }
+    }
+    document.getElementById(kind + "-section").classList.toggle("is-dormant", !filled);
+  }
+
+  function markPerson() {
+    var filled = [state.surname, state.name, state.patronymic, state.unit].some(function (value) { return value.trim(); });
+    document.getElementById("person").classList.toggle("is-filled", filled);
   }
 
   function clearRow(kind, index) {
@@ -719,6 +864,9 @@
     var box = e.target.closest("[data-index]");
     if (!box) return;
     state.absence[+box.dataset.index] = e.target.value;
+    box.classList.toggle("is-empty", e.target.value === "");
+    var absenceFilled = state.absence.some(function (value) { return value !== "" && value != null; });
+    document.getElementById("absence-section").classList.toggle("is-dormant", !absenceFilled);
     renderResult();
   });
   document.getElementById("absence-rows").addEventListener("click", function (e) {
@@ -749,6 +897,15 @@
     inputs[inputs.length - 1].focus();
   });
   document.getElementById("print").addEventListener("click", function () { window.print(); });
+  window.addEventListener("beforeprint", function () {
+    var person = document.getElementById("person");
+    person.dataset.wasOpen = person.open ? "1" : "0";
+    if (person.classList.contains("is-filled")) person.open = true;
+  });
+  window.addEventListener("afterprint", function () {
+    var person = document.getElementById("person");
+    if (person.dataset.wasOpen !== "1") person.open = false;
+  });
   document.getElementById("clear").addEventListener("click", function () {
     state.surname = "";
     state.name = "";
@@ -758,6 +915,7 @@
     state.unpaid = [blankPeriod()];
     state.care = [blankPeriod()];
     state.absence = [""];
+    document.getElementById("person").open = false;
     renderAll();
   });
 
